@@ -180,6 +180,26 @@ func TestParseThinkingLevel(t *testing.T) {
 	}
 }
 
+func TestParseMediaResolution(t *testing.T) {
+	valid := map[string]genai.MediaResolution{
+		"low":     genai.MediaResolutionLow,
+		"medium":  genai.MediaResolutionMedium,
+		"MEDIUM":  genai.MediaResolutionMedium,
+		"high":    genai.MediaResolutionHigh,
+		"":        "",
+		"default": "",
+	}
+	for in, want := range valid {
+		got, err := parseMediaResolution(in)
+		if err != nil || got != want {
+			t.Errorf("parseMediaResolution(%q) = (%v, %v), want (%v, nil)", in, got, err, want)
+		}
+	}
+	if _, err := parseMediaResolution("bogus"); err == nil {
+		t.Errorf("expected error for invalid media resolution")
+	}
+}
+
 func TestEstimateCostUSD(t *testing.T) {
 	// gemini-4-hydrogen: $1.50/M uncached in, $0.075/M cached in, $7.50/M out+thoughts
 	// 2000 prompt (500 cached -> 1500 uncached), 300 thoughts, 200 output

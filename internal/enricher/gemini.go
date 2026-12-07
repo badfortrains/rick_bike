@@ -25,26 +25,28 @@ type Enricher interface {
 
 // GeminiOptions configures GeminiEnricher.
 type GeminiOptions struct {
-	APIKey        string
-	Backend       string // "gemini" (default, AI Studio) or "vertex" (Vertex AI)
-	Model         string
-	ThinkingLevel string // "low", "medium", "high", "xhigh", "minimal", or ""/default
-	MaxImages     int
-	UserAgent     string
-	HTTPClient    *http.Client
-	Logger        *slog.Logger
+	APIKey          string
+	Backend         string // "gemini" (default, AI Studio) or "vertex" (Vertex AI)
+	Model           string
+	ThinkingLevel   string // "low", "medium", "high", "xhigh", "minimal", or ""/default
+	MediaResolution string // "low", "medium", "high", or ""/default
+	MaxImages       int
+	UserAgent       string
+	HTTPClient      *http.Client
+	Logger          *slog.Logger
 }
 
 // GeminiEnricher uses Gemini Flash with structured JSON output (and optional
 // listing images) to fill in normalized bike specifications and buyer insights.
 type GeminiEnricher struct {
-	client        *genai.Client
-	model         string
-	thinkingLevel genai.ThinkingLevel
-	maxImages     int
-	userAgent     string
-	httpClient    *http.Client
-	log           *slog.Logger
+	client          *genai.Client
+	model           string
+	thinkingLevel   genai.ThinkingLevel
+	mediaResolution genai.MediaResolution
+	maxImages       int
+	userAgent       string
+	httpClient      *http.Client
+	log             *slog.Logger
 }
 
 // NewGeminiEnricher initializes a Gemini API client with the provided options.
@@ -84,22 +86,43 @@ func NewGeminiEnricher(ctx context.Context, opts GeminiOptions) (*GeminiEnricher
 	if err != nil {
 		return nil, err
 	}
+	mediaResolution, err := parseMediaResolution(opts.MediaResolution)
+	if err != nil {
+		return nil, err
+	}
 
 	logger.Info("initialized gemini client",
 		"backend", backend.String(),
 		"model", model,
 		"thinking_level", string(thinkingLevel),
+		"media_resolution", string(mediaResolution),
 	)
 
 	return &GeminiEnricher{
-		client:        client,
-		model:         model,
-		thinkingLevel: thinkingLevel,
-		maxImages:     opts.MaxImages,
-		userAgent:     ua,
-		httpClient:    httpClient,
-		log:           logger,
+		client:          client,
+		model:           model,
+		thinkingLevel:   thinkingLevel,
+		mediaResolution: mediaResolution,
+		maxImages:       opts.MaxImages,
+		userAgent:       ua,
+		httpClient:      httpClient,
+		log:             logger,
 	}, nil
+}
+
+func parseMediaResolution(raw string) (genai.MediaResolution, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "default":
+		return "", nil
+	case "low":
+		return genai.MediaResolutionLow, nil
+	case "medium":
+		return genai.MediaResolutionMedium, nil
+	case "high":
+		return genai.MediaResolutionHigh, nil
+	default:
+		return "", fmt.Errorf("invalid GEMINI_MEDIA_RESOLUTION %q (expected low, medium, high, or default)", raw)
+	}
 }
 
 func parseThinkingLevel(raw string) (genai.ThinkingLevel, error) {
@@ -165,6 +188,9 @@ func (g *GeminiEnricher) Enrich(ctx context.Context, listing models.Listing) (*m
 		genCfg.ThinkingConfig = &genai.ThinkingConfig{
 			ThinkingLevel: g.thinkingLevel,
 		}
+	}
+	if g.mediaResolution != "" {
+		genCfg.MediaResolution = g.mediaResolution
 	}
 
 	resp, err := g.client.Models.GenerateContent(

@@ -8,32 +8,34 @@ import (
 )
 
 const (
-	DefaultDBPath              = "./data/rick_bike.db"
-	DefaultSearchURL           = "https://www.craigslist.org/search/subarea/eby?cat=bia"
-	DefaultGeminiModel         = "gemini-3-flash-preview"
-	DefaultGeminiThinkingLevel = "low"
-	DefaultRequestDelay        = 1500 * time.Millisecond
-	DefaultMaxListings         = 100
-	DefaultEnrichLimit         = 50
-	DefaultEnrichMaxImages     = 4
+	DefaultDBPath                = "./data/rick_bike.db"
+	DefaultSearchURL             = "https://www.craigslist.org/search/subarea/eby?cat=bia"
+	DefaultGeminiModel           = "gemini-3-flash-preview"
+	DefaultGeminiThinkingLevel   = "low"
+	DefaultGeminiMediaResolution = "medium"
+	DefaultRequestDelay          = 1500 * time.Millisecond
+	DefaultMaxListings           = 100
+	DefaultEnrichLimit           = 50
+	DefaultEnrichMaxImages       = 4
 )
 
 // Config holds runtime settings loaded from environment variables and CLI flags.
 type Config struct {
-	DBPath              string
-	SearchURLs          []string
-	RequestDelay        time.Duration
-	MaxNewListings      int
-	ForceRefetch        bool
-	UserAgent           string
-	GeminiAPIKey        string
-	GeminiBackend       string
-	GeminiModel         string
-	GeminiThinkingLevel string
-	EnrichLimit         int
-	EnrichDelay         time.Duration
-	EnrichMaxImages     int
-	ReEnrich            bool
+	DBPath                string
+	SearchURLs            []string
+	RequestDelay          time.Duration
+	MaxNewListings        int
+	ForceRefetch          bool
+	UserAgent             string
+	GeminiAPIKey          string
+	GeminiBackend         string
+	GeminiModel           string
+	GeminiThinkingLevel   string
+	GeminiMediaResolution string
+	EnrichLimit           int
+	EnrichDelay           time.Duration
+	EnrichMaxImages       int
+	ReEnrich              bool
 }
 
 // LoadFromEnv populates a Config with defaults overridden by environment variables.
@@ -47,13 +49,14 @@ func LoadFromEnv() Config {
 			"SCRAPE_USER_AGENT",
 			"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
 		),
-		GeminiAPIKey:        os.Getenv("GEMINI_API_KEY"),
-		GeminiBackend:       envOrDefault("GEMINI_BACKEND", "gemini"),
-		GeminiModel:         envOrDefault("GEMINI_MODEL", DefaultGeminiModel),
-		GeminiThinkingLevel: envOrDefault("GEMINI_THINKING_LEVEL", DefaultGeminiThinkingLevel),
-		EnrichLimit:         envInt("ENRICH_LIMIT", DefaultEnrichLimit),
-		EnrichDelay:         envDurationMS("ENRICH_DELAY_MS", 500*time.Millisecond),
-		EnrichMaxImages:     envInt("ENRICH_MAX_IMAGES", DefaultEnrichMaxImages),
+		GeminiAPIKey:          os.Getenv("GEMINI_API_KEY"),
+		GeminiBackend:         envOrDefault("GEMINI_BACKEND", "gemini"),
+		GeminiModel:           envOrDefault("GEMINI_MODEL", DefaultGeminiModel),
+		GeminiThinkingLevel:   envOrDefault("GEMINI_THINKING_LEVEL", DefaultGeminiThinkingLevel),
+		GeminiMediaResolution: envOrDefault("GEMINI_MEDIA_RESOLUTION", DefaultGeminiMediaResolution),
+		EnrichLimit:           envInt("ENRICH_LIMIT", DefaultEnrichLimit),
+		EnrichDelay:           envDurationMS("ENRICH_DELAY_MS", 500*time.Millisecond),
+		EnrichMaxImages:       envInt("ENRICH_MAX_IMAGES", DefaultEnrichMaxImages),
 	}
 	return cfg
 }
