@@ -1,0 +1,12 @@
+# Binaries
+bin/
+/rick_bike
+
+# Local env & database
+.env
+data/
+*.db
+*.db-shm
+*.db-wal
+logs/
+
