@@ -143,18 +143,38 @@ func TestFetchImageParts(t *testing.T) {
 func TestResolveBackend(t *testing.T) {
 	cases := []struct {
 		configured string
-		key        string
 		want       genai.Backend
 	}{
-		{"auto", "AQ.abc123", genai.BackendVertexAI},
-		{"", "AQ.abc123", genai.BackendVertexAI},
-		{"auto", "AIzaSyExample", genai.BackendGeminiAPI},
-		{"vertex", "AIzaSyExample", genai.BackendVertexAI},
-		{"gemini", "AQ.abc123", genai.BackendGeminiAPI},
+		{"", genai.BackendGeminiAPI},
+		{"gemini", genai.BackendGeminiAPI},
+		{"vertex", genai.BackendVertexAI},
+		{"VERTEXAI", genai.BackendVertexAI},
 	}
 	for _, tc := range cases {
-		if got := resolveBackend(tc.configured, tc.key); got != tc.want {
-			t.Errorf("resolveBackend(%q, %q) = %v, want %v", tc.configured, tc.key, got, tc.want)
+		if got := resolveBackend(tc.configured); got != tc.want {
+			t.Errorf("resolveBackend(%q) = %v, want %v", tc.configured, got, tc.want)
 		}
+	}
+}
+
+func TestParseThinkingLevel(t *testing.T) {
+	valid := map[string]genai.ThinkingLevel{
+		"low":     genai.ThinkingLevelLow,
+		"LOW":     genai.ThinkingLevelLow,
+		"medium":  genai.ThinkingLevelMedium,
+		"high":    genai.ThinkingLevelHigh,
+		"xhigh":   genai.ThinkingLevelXhigh,
+		"minimal": genai.ThinkingLevelMinimal,
+		"":        "",
+		"default": "",
+	}
+	for in, want := range valid {
+		got, err := parseThinkingLevel(in)
+		if err != nil || got != want {
+			t.Errorf("parseThinkingLevel(%q) = (%v, %v), want (%v, nil)", in, got, err, want)
+		}
+	}
+	if _, err := parseThinkingLevel("bogus"); err == nil {
+		t.Errorf("expected error for invalid thinking level")
 	}
 }

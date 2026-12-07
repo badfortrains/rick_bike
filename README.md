@@ -8,7 +8,7 @@ Local indexer for East Bay Area bicycle listings (starting with Craigslist East 
 - **`internal/db`**: Pure-Go SQLite (`modernc.org/sqlite`) with two tables:
   - `listings`: raw scraped fields, keyed by `(source, external_id)`.
   - `listing_enrichments`: 1:1 structured bike specs & buyer insights produced by Gemini Flash.
-- **`internal/enricher`**: `GeminiEnricher` using `google.golang.org/genai` with multimodal image inputs (up to `ENRICH_MAX_IMAGES` photos per listing) and JSON Schema structured outputs (`gemini-3-flash-preview` by default; auto-detects Vertex AI Express Mode for `AQ.` keys and Google AI Studio for `AIza` keys).
+- **`internal/enricher`**: `GeminiEnricher` using `google.golang.org/genai` with multimodal image inputs (up to `ENRICH_MAX_IMAGES` photos per listing), configurable `GEMINI_THINKING_LEVEL` (default `low`), and JSON Schema structured outputs (supports both Google AI Studio via `GEMINI_BACKEND=gemini` and Vertex AI Express Mode via `GEMINI_BACKEND=vertex`).
 - **`cmd/rick_bike`**: CLI with `scrape`, `enrich`, `run`, and `stats` subcommands.
 
 ## Setup

@@ -25,24 +25,26 @@ type Enricher interface {
 
 // GeminiOptions configures GeminiEnricher.
 type GeminiOptions struct {
-	APIKey     string
-	Backend    string // "auto", "gemini", or "vertex"
-	Model      string
-	MaxImages  int
-	UserAgent  string
-	HTTPClient *http.Client
-	Logger     *slog.Logger
+	APIKey        string
+	Backend       string // "gemini" (default, AI Studio) or "vertex" (Vertex AI)
+	Model         string
+	ThinkingLevel string // "low", "medium", "high", "xhigh", "minimal", or ""/default
+	MaxImages     int
+	UserAgent     string
+	HTTPClient    *http.Client
+	Logger        *slog.Logger
 }
 
 // GeminiEnricher uses Gemini Flash with structured JSON output (and optional
 // listing images) to fill in normalized bike specifications and buyer insights.
 type GeminiEnricher struct {
-	client     *genai.Client
-	model      string
-	maxImages  int
-	userAgent  string
-	httpClient *http.Client
-	log        *slog.Logger
+	client        *genai.Client
+	model         string
+	thinkingLevel genai.ThinkingLevel
+	maxImages     int
+	userAgent     string
+	httpClient    *http.Client
+	log           *slog.Logger
 }
 
 // NewGeminiEnricher initializes a Gemini API client with the provided options.
@@ -67,7 +69,7 @@ func NewGeminiEnricher(ctx context.Context, opts GeminiOptions) (*GeminiEnricher
 		ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 	}
 
-	backend := resolveBackend(opts.Backend, opts.APIKey)
+	backend := resolveBackend(opts.Backend)
 	clientCfg := &genai.ClientConfig{
 		APIKey:  opts.APIKey,
 		Backend: backend,
@@ -78,29 +80,52 @@ func NewGeminiEnricher(ctx context.Context, opts GeminiOptions) (*GeminiEnricher
 		return nil, fmt.Errorf("create genai client: %w", err)
 	}
 
-	logger.Info("initialized gemini client", "backend", backend.String(), "model", model)
+	thinkingLevel, err := parseThinkingLevel(opts.ThinkingLevel)
+	if err != nil {
+		return nil, err
+	}
+
+	logger.Info("initialized gemini client",
+		"backend", backend.String(),
+		"model", model,
+		"thinking_level", string(thinkingLevel),
+	)
 
 	return &GeminiEnricher{
-		client:     client,
-		model:      model,
-		maxImages:  opts.MaxImages,
-		userAgent:  ua,
-		httpClient: httpClient,
-		log:        logger,
+		client:        client,
+		model:         model,
+		thinkingLevel: thinkingLevel,
+		maxImages:     opts.MaxImages,
+		userAgent:     ua,
+		httpClient:    httpClient,
+		log:           logger,
 	}, nil
 }
 
-func resolveBackend(configured, apiKey string) genai.Backend {
+func parseThinkingLevel(raw string) (genai.ThinkingLevel, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "default", "none":
+		return "", nil
+	case "minimal":
+		return genai.ThinkingLevelMinimal, nil
+	case "low":
+		return genai.ThinkingLevelLow, nil
+	case "medium":
+		return genai.ThinkingLevelMedium, nil
+	case "high":
+		return genai.ThinkingLevelHigh, nil
+	case "xhigh":
+		return genai.ThinkingLevelXhigh, nil
+	default:
+		return "", fmt.Errorf("invalid GEMINI_THINKING_LEVEL %q (expected low, medium, high, xhigh, minimal, or default)", raw)
+	}
+}
+
+func resolveBackend(configured string) genai.Backend {
 	switch strings.ToLower(strings.TrimSpace(configured)) {
 	case "vertex", "vertexai":
 		return genai.BackendVertexAI
-	case "gemini", "aistudio":
-		return genai.BackendGeminiAPI
 	default:
-		// Vertex AI Express Mode API keys begin with "AQ.".
-		if strings.HasPrefix(strings.TrimSpace(apiKey), "AQ.") {
-			return genai.BackendVertexAI
-		}
 		return genai.BackendGeminiAPI
 	}
 }
@@ -120,26 +145,33 @@ func (g *GeminiEnricher) Enrich(ctx context.Context, listing models.Listing) (*m
 	}
 
 	temp := float32(0.1)
+	genCfg := &genai.GenerateContentConfig{
+		Temperature:      &temp,
+		ResponseMIMEType: "application/json",
+		ResponseSchema:   enrichmentSchema(),
+		SystemInstruction: &genai.Content{
+			Parts: []*genai.Part{
+				{
+					Text: "You are an expert bicycle mechanic and used-bike appraiser in the San Francisco Bay Area. " +
+						"Extract accurate, structured bicycle metadata from classified listings and their attached photos. " +
+						"Use the photos to verify or infer details the seller omitted (brand/model decals, brake type, drivetrain, " +
+						"frame material/geometry cues, visible wear/rust, or stock-photo red flags). " +
+						"Never hallucinate specs that are neither stated nor visible; use empty strings or omit numeric fields when unknown.",
+				},
+			},
+		},
+	}
+	if g.thinkingLevel != "" {
+		genCfg.ThinkingConfig = &genai.ThinkingConfig{
+			ThinkingLevel: g.thinkingLevel,
+		}
+	}
+
 	resp, err := g.client.Models.GenerateContent(
 		ctx,
 		g.model,
 		contents,
-		&genai.GenerateContentConfig{
-			Temperature:      &temp,
-			ResponseMIMEType: "application/json",
-			ResponseSchema:   enrichmentSchema(),
-			SystemInstruction: &genai.Content{
-				Parts: []*genai.Part{
-					{
-						Text: "You are an expert bicycle mechanic and used-bike appraiser in the San Francisco Bay Area. " +
-							"Extract accurate, structured bicycle metadata from classified listings and their attached photos. " +
-							"Use the photos to verify or infer details the seller omitted (brand/model decals, brake type, drivetrain, " +
-							"frame material/geometry cues, visible wear/rust, or stock-photo red flags). " +
-							"Never hallucinate specs that are neither stated nor visible; use empty strings or omit numeric fields when unknown.",
-					},
-				},
-			},
-		},
+		genCfg,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("gemini generate content: %w", err)

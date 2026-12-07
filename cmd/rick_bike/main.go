@@ -81,9 +81,10 @@ Environment variables (also loaded from .env if present):
                           (default: https://www.craigslist.org/search/subarea/eby?cat=bia)
   SCRAPE_DELAY_MS         Delay between HTTP requests in ms (default: 1500)
   SCRAPE_MAX_NEW          Max new detail pages per run (default: 100)
-  GEMINI_API_KEY          Gemini API key (AI Studio AIza... or Vertex AI Express AQ....)
-  GEMINI_BACKEND          API backend: auto, vertex, or gemini (default: auto)
+  GEMINI_API_KEY          Gemini API key (Google AI Studio or Vertex AI Express Mode)
+  GEMINI_BACKEND          API backend: gemini or vertex (default: gemini)
   GEMINI_MODEL            Gemini model name (default: gemini-3-flash-preview)
+  GEMINI_THINKING_LEVEL   Thinking effort: low, medium, high, xhigh, default (default: low)
   ENRICH_LIMIT            Max listings to enrich per run (default: 50)
   ENRICH_MAX_IMAGES       Max listing photos sent to Gemini per listing (default: 4; 0 = text only)
 `)
@@ -115,6 +116,7 @@ func runEnrichCmd(ctx context.Context, args []string, logger *slog.Logger) error
 	fs := flag.NewFlagSet("enrich", flag.ExitOnError)
 	fs.StringVar(&cfg.DBPath, "db", cfg.DBPath, "SQLite database path")
 	fs.StringVar(&cfg.GeminiModel, "model", cfg.GeminiModel, "Gemini model name")
+	fs.StringVar(&cfg.GeminiThinkingLevel, "thinking-level", cfg.GeminiThinkingLevel, "Thinking level (low, medium, high, xhigh, default)")
 	fs.IntVar(&cfg.EnrichLimit, "limit", cfg.EnrichLimit, "Max listings to enrich")
 	fs.IntVar(&cfg.EnrichMaxImages, "max-images", cfg.EnrichMaxImages, "Max listing photos to send to Gemini (0 = text only)")
 	fs.DurationVar(&cfg.EnrichDelay, "delay", cfg.EnrichDelay, "Delay between Gemini API requests")
@@ -139,6 +141,7 @@ func runAllCmd(ctx context.Context, args []string, logger *slog.Logger) error {
 	fs.IntVar(&cfg.MaxNewListings, "max-new", cfg.MaxNewListings, "Max new listing detail pages to fetch")
 	fs.DurationVar(&cfg.RequestDelay, "scrape-delay", cfg.RequestDelay, "Delay between scrape HTTP requests")
 	fs.StringVar(&cfg.GeminiModel, "model", cfg.GeminiModel, "Gemini model name")
+	fs.StringVar(&cfg.GeminiThinkingLevel, "thinking-level", cfg.GeminiThinkingLevel, "Thinking level (low, medium, high, xhigh, default)")
 	fs.IntVar(&cfg.EnrichLimit, "enrich-limit", cfg.EnrichLimit, "Max listings to enrich")
 	fs.IntVar(&cfg.EnrichMaxImages, "max-images", cfg.EnrichMaxImages, "Max listing photos to send to Gemini (0 = text only)")
 	fs.DurationVar(&cfg.EnrichDelay, "enrich-delay", cfg.EnrichDelay, "Delay between Gemini API requests")
@@ -252,12 +255,13 @@ func doScrape(ctx context.Context, cfg config.Config, store *db.Store, logger *s
 
 func doEnrich(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.Logger) error {
 	gem, err := enricher.NewGeminiEnricher(ctx, enricher.GeminiOptions{
-		APIKey:    cfg.GeminiAPIKey,
-		Backend:   cfg.GeminiBackend,
-		Model:     cfg.GeminiModel,
-		MaxImages: cfg.EnrichMaxImages,
-		UserAgent: cfg.UserAgent,
-		Logger:    logger,
+		APIKey:        cfg.GeminiAPIKey,
+		Backend:       cfg.GeminiBackend,
+		Model:         cfg.GeminiModel,
+		ThinkingLevel: cfg.GeminiThinkingLevel,
+		MaxImages:     cfg.EnrichMaxImages,
+		UserAgent:     cfg.UserAgent,
+		Logger:        logger,
 	})
 	if err != nil {
 		return err

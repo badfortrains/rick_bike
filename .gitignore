@@ -4,6 +4,10 @@ bin/
 
 # Local env & database
 .env
+.env.*
+!.env.example
+*.swp
+*.swo
 data/
 *.db
 *.db-shm
