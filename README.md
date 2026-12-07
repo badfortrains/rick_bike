@@ -8,7 +8,7 @@ Local indexer for East Bay Area bicycle listings (starting with Craigslist East 
 - **`internal/db`**: Pure-Go SQLite (`modernc.org/sqlite`) with two tables:
   - `listings`: raw scraped fields, keyed by `(source, external_id)`.
   - `listing_enrichments`: 1:1 structured bike specs & buyer insights produced by Gemini Flash.
-- **`internal/enricher`**: `GeminiEnricher` using `google.golang.org/genai` with multimodal image inputs (up to `ENRICH_MAX_IMAGES` photos per listing) and JSON Schema structured outputs (`gemini-2.5-flash` by default).
+- **`internal/enricher`**: `GeminiEnricher` using `google.golang.org/genai` with multimodal image inputs (up to `ENRICH_MAX_IMAGES` photos per listing) and JSON Schema structured outputs (`gemini-3-flash-preview` by default; auto-detects Vertex AI Express Mode for `AQ.` keys and Google AI Studio for `AIza` keys).
 - **`cmd/rick_bike`**: CLI with `scrape`, `enrich`, `run`, and `stats` subcommands.
 
 ## Setup
@@ -40,7 +40,7 @@ make test
 Useful flags:
 - `./bin/rick_bike scrape -max-new 25 -delay 2s`
 - `./bin/rick_bike scrape -urls "https://www.craigslist.org/search/subarea/eby?cat=bia,https://www.craigslist.org/search/subarea/sfc?cat=bia"`
-- `./bin/rick_bike enrich -limit 20 -max-images 4 -model gemini-2.5-flash`
+- `./bin/rick_bike enrich -limit 20 -max-images 4 -model gemini-3-flash-preview`
 
 ## Running as a Local Cron Job (macOS)
 

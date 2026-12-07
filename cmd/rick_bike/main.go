@@ -81,8 +81,9 @@ Environment variables (also loaded from .env if present):
                           (default: https://www.craigslist.org/search/subarea/eby?cat=bia)
   SCRAPE_DELAY_MS         Delay between HTTP requests in ms (default: 1500)
   SCRAPE_MAX_NEW          Max new detail pages per run (default: 100)
-  GEMINI_API_KEY          Google AI Studio API key for Gemini Flash
-  GEMINI_MODEL            Gemini model name (default: gemini-2.5-flash)
+  GEMINI_API_KEY          Gemini API key (AI Studio AIza... or Vertex AI Express AQ....)
+  GEMINI_BACKEND          API backend: auto, vertex, or gemini (default: auto)
+  GEMINI_MODEL            Gemini model name (default: gemini-3-flash-preview)
   ENRICH_LIMIT            Max listings to enrich per run (default: 50)
   ENRICH_MAX_IMAGES       Max listing photos sent to Gemini per listing (default: 4; 0 = text only)
 `)
@@ -252,6 +253,7 @@ func doScrape(ctx context.Context, cfg config.Config, store *db.Store, logger *s
 func doEnrich(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.Logger) error {
 	gem, err := enricher.NewGeminiEnricher(ctx, enricher.GeminiOptions{
 		APIKey:    cfg.GeminiAPIKey,
+		Backend:   cfg.GeminiBackend,
 		Model:     cfg.GeminiModel,
 		MaxImages: cfg.EnrichMaxImages,
 		UserAgent: cfg.UserAgent,

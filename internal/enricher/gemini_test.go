@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/badfortrains/rick_bike/internal/models"
+	"google.golang.org/genai"
 )
 
 func TestBuildPromptAndParseJSON(t *testing.T) {
@@ -136,5 +137,24 @@ func TestFetchImageParts(t *testing.T) {
 	g.maxImages = 0
 	if got := g.fetchImageParts(context.Background(), urls); len(got) != 0 {
 		t.Errorf("expected 0 parts when maxImages=0, got %d", len(got))
+	}
+}
+
+func TestResolveBackend(t *testing.T) {
+	cases := []struct {
+		configured string
+		key        string
+		want       genai.Backend
+	}{
+		{"auto", "AQ.abc123", genai.BackendVertexAI},
+		{"", "AQ.abc123", genai.BackendVertexAI},
+		{"auto", "AIzaSyExample", genai.BackendGeminiAPI},
+		{"vertex", "AIzaSyExample", genai.BackendVertexAI},
+		{"gemini", "AQ.abc123", genai.BackendGeminiAPI},
+	}
+	for _, tc := range cases {
+		if got := resolveBackend(tc.configured, tc.key); got != tc.want {
+			t.Errorf("resolveBackend(%q, %q) = %v, want %v", tc.configured, tc.key, got, tc.want)
+		}
 	}
 }

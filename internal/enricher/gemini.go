@@ -26,6 +26,7 @@ type Enricher interface {
 // GeminiOptions configures GeminiEnricher.
 type GeminiOptions struct {
 	APIKey     string
+	Backend    string // "auto", "gemini", or "vertex"
 	Model      string
 	MaxImages  int
 	UserAgent  string
@@ -51,7 +52,7 @@ func NewGeminiEnricher(ctx context.Context, opts GeminiOptions) (*GeminiEnricher
 	}
 	model := strings.TrimSpace(opts.Model)
 	if model == "" {
-		model = "gemini-2.5-flash"
+		model = "gemini-3-flash-preview"
 	}
 	httpClient := opts.HTTPClient
 	if httpClient == nil {
@@ -66,13 +67,18 @@ func NewGeminiEnricher(ctx context.Context, opts GeminiOptions) (*GeminiEnricher
 		ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 	}
 
-	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+	backend := resolveBackend(opts.Backend, opts.APIKey)
+	clientCfg := &genai.ClientConfig{
 		APIKey:  opts.APIKey,
-		Backend: genai.BackendGeminiAPI,
-	})
+		Backend: backend,
+	}
+
+	client, err := genai.NewClient(ctx, clientCfg)
 	if err != nil {
 		return nil, fmt.Errorf("create genai client: %w", err)
 	}
+
+	logger.Info("initialized gemini client", "backend", backend.String(), "model", model)
 
 	return &GeminiEnricher{
 		client:     client,
@@ -82,6 +88,21 @@ func NewGeminiEnricher(ctx context.Context, opts GeminiOptions) (*GeminiEnricher
 		httpClient: httpClient,
 		log:        logger,
 	}, nil
+}
+
+func resolveBackend(configured, apiKey string) genai.Backend {
+	switch strings.ToLower(strings.TrimSpace(configured)) {
+	case "vertex", "vertexai":
+		return genai.BackendVertexAI
+	case "gemini", "aistudio":
+		return genai.BackendGeminiAPI
+	default:
+		// Vertex AI Express Mode API keys begin with "AQ.".
+		if strings.HasPrefix(strings.TrimSpace(apiKey), "AQ.") {
+			return genai.BackendVertexAI
+		}
+		return genai.BackendGeminiAPI
+	}
 }
 
 // Enrich downloads up to MaxImages listing photos, sends them along with the
