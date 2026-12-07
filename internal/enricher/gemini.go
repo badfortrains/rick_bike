@@ -177,8 +177,8 @@ func (g *GeminiEnricher) Enrich(ctx context.Context, listing models.Listing) (*m
 				{
 					Text: "You are an expert bicycle mechanic and used-bike appraiser in the San Francisco Bay Area. " +
 						"Extract accurate, structured bicycle metadata from classified listings and their attached photos. " +
-						"Use the photos to verify or infer details the seller omitted (brand/model decals, brake type, drivetrain, " +
-						"frame material/geometry cues, visible wear/rust, or stock-photo red flags). " +
+						"Use the photos to verify or infer details the seller omitted (brand/model decals, brake type, rigid vs. suspension fork/frame, " +
+						"drivetrain, tire tread/width, frame material/geometry cues, visible wear/rust, or stock-photo red flags). " +
 						"Never hallucinate specs that are neither stated nor visible; use empty strings or omit numeric fields when unknown.",
 				},
 			},
@@ -436,9 +436,28 @@ func enrichmentSchema() *genai.Schema {
 				Enum:        []string{"carbon", "aluminum", "steel", "titanium", "other", "unknown"},
 				Description: "Frame material.",
 			},
+			"suspension_type": {
+				Type:        genai.TypeString,
+				Enum:        []string{"rigid", "front_suspension", "full_suspension", "unknown"},
+				Description: "Suspension configuration: rigid (no suspension fork or rear shock), front_suspension (hardtail / suspension fork only), full_suspension (front + rear suspension), or unknown.",
+			},
 			"wheel_size": {
 				Type:        genai.TypeString,
 				Description: "Wheel size (e.g. '700c', '650b', '29', '27.5', '26', '20'). Empty if unknown.",
+			},
+			"tire_width_raw": {
+				Type:        genai.TypeString,
+				Description: "Tire width as stated or visually estimated (e.g. '38mm', '700x28c', '2.2\"'). Empty if unknown.",
+			},
+			"tire_width_mm": {
+				Type:        genai.TypeNumber,
+				Description: "Tire width normalized to millimeters (e.g. 28 for 700x28c, 38 for 38mm, 56 for 2.2\"). Omit if unknown.",
+				Nullable:    ptrBool(true),
+			},
+			"tire_type": {
+				Type:        genai.TypeString,
+				Enum:        []string{"slick", "semi_slick", "gravel", "knobby", "fat", "unknown"},
+				Description: "Tire tread style visible in photos or stated in listing (slick = smooth road/city, semi_slick = smooth center with light side tread, gravel = file/small-knob mixed-surface, knobby = aggressive mountain/MTB lugs, fat = 3.5\"+ fat-bike tires).",
 			},
 			"groupset": {
 				Type:        genai.TypeString,
@@ -492,7 +511,10 @@ func enrichmentSchema() *genai.Schema {
 			"bike_type",
 			"frame_size_raw",
 			"frame_material",
+			"suspension_type",
 			"wheel_size",
+			"tire_width_raw",
+			"tire_type",
 			"groupset",
 			"brake_type",
 			"is_electric",

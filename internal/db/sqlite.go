@@ -144,7 +144,11 @@ CREATE TABLE IF NOT EXISTS listing_enrichments (
 	rider_height_min_inches    INTEGER,
 	rider_height_max_inches    INTEGER,
 	frame_material             TEXT NOT NULL DEFAULT '',
+	suspension_type            TEXT NOT NULL DEFAULT '',
 	wheel_size                 TEXT NOT NULL DEFAULT '',
+	tire_width_raw             TEXT NOT NULL DEFAULT '',
+	tire_width_mm              REAL,
+	tire_type                  TEXT NOT NULL DEFAULT '',
 	groupset                   TEXT NOT NULL DEFAULT '',
 	brake_type                 TEXT NOT NULL DEFAULT '',
 	is_electric                INTEGER NOT NULL DEFAULT 0,
@@ -172,15 +176,23 @@ CREATE INDEX IF NOT EXISTS idx_enrichments_deal_score ON listing_enrichments(dea
 		return err
 	}
 
-	// Idempotent column migrations for databases created before usage tracking.
-	return s.ensureColumns("listing_enrichments", map[string]string{
+	// Idempotent column migrations for databases created before newer columns.
+	if err := s.ensureColumns("listing_enrichments", map[string]string{
+		"suspension_type":    "TEXT NOT NULL DEFAULT ''",
+		"tire_width_raw":     "TEXT NOT NULL DEFAULT ''",
+		"tire_width_mm":      "REAL",
+		"tire_type":          "TEXT NOT NULL DEFAULT ''",
 		"images_sent":        "INTEGER NOT NULL DEFAULT 0",
 		"prompt_tokens":      "INTEGER NOT NULL DEFAULT 0",
 		"cached_tokens":      "INTEGER NOT NULL DEFAULT 0",
 		"thoughts_tokens":    "INTEGER NOT NULL DEFAULT 0",
 		"output_tokens":      "INTEGER NOT NULL DEFAULT 0",
 		"estimated_cost_usd": "REAL NOT NULL DEFAULT 0",
-	})
+	}); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_enrichments_suspension_type ON listing_enrichments(suspension_type);`)
+	return err
 }
 
 func (s *Store) ensureColumns(table string, cols map[string]string) error {
@@ -375,11 +387,12 @@ func (s *Store) SaveEnrichment(ctx context.Context, e *models.Enrichment) error 
 INSERT INTO listing_enrichments (
 	listing_id, model_used, enriched_at, brand, model, year, bike_type,
 	frame_size_raw, frame_size_cm, rider_height_min_inches, rider_height_max_inches,
-	frame_material, wheel_size, groupset, brake_type, is_electric,
+	frame_material, suspension_type, wheel_size, tire_width_raw, tire_width_mm, tire_type,
+	groupset, brake_type, is_electric,
 	condition_assessment, is_complete_bike, estimated_retail_value_usd,
 	deal_score, deal_notes, summary, red_flags_json, raw_json,
 	images_sent, prompt_tokens, cached_tokens, thoughts_tokens, output_tokens, estimated_cost_usd
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(listing_id) DO UPDATE SET
 	model_used                 = excluded.model_used,
 	enriched_at                = excluded.enriched_at,
@@ -392,7 +405,11 @@ ON CONFLICT(listing_id) DO UPDATE SET
 	rider_height_min_inches    = excluded.rider_height_min_inches,
 	rider_height_max_inches    = excluded.rider_height_max_inches,
 	frame_material             = excluded.frame_material,
+	suspension_type            = excluded.suspension_type,
 	wheel_size                 = excluded.wheel_size,
+	tire_width_raw             = excluded.tire_width_raw,
+	tire_width_mm              = excluded.tire_width_mm,
+	tire_type                  = excluded.tire_type,
 	groupset                   = excluded.groupset,
 	brake_type                 = excluded.brake_type,
 	is_electric                = excluded.is_electric,
@@ -425,7 +442,11 @@ ON CONFLICT(listing_id) DO UPDATE SET
 		nullIntPtr(e.RiderHeightMinInches),
 		nullIntPtr(e.RiderHeightMaxInches),
 		e.FrameMaterial,
+		e.SuspensionType,
 		e.WheelSize,
+		e.TireWidthRaw,
+		nullFloatPtr(e.TireWidthMM),
+		e.TireType,
 		e.Groupset,
 		e.BrakeType,
 		boolToInt(e.IsElectric),

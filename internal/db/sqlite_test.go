@@ -65,6 +65,7 @@ func TestStoreLifecycle(t *testing.T) {
 
 	year := 2019
 	cm := 56.0
+	tireMM := 38.0
 	score := 8
 	retail := 1500
 	enr := &models.Enrichment{
@@ -77,7 +78,11 @@ func TestStoreLifecycle(t *testing.T) {
 		FrameSizeRaw:            "56cm",
 		FrameSizeCM:             &cm,
 		FrameMaterial:           "steel",
+		SuspensionType:          "rigid",
 		WheelSize:               "700c",
+		TireWidthRaw:            "38mm",
+		TireWidthMM:             &tireMM,
+		TireType:                "gravel",
 		Groupset:                "Shimano 105",
 		BrakeType:               "rim",
 		IsElectric:              false,

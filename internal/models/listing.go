@@ -44,7 +44,11 @@ type Enrichment struct {
 	RiderHeightMinInches    *int      `json:"rider_height_min_inches,omitempty"`
 	RiderHeightMaxInches    *int      `json:"rider_height_max_inches,omitempty"`
 	FrameMaterial           string    `json:"frame_material"`
+	SuspensionType          string    `json:"suspension_type"`
 	WheelSize               string    `json:"wheel_size"`
+	TireWidthRaw            string    `json:"tire_width_raw"`
+	TireWidthMM             *float64  `json:"tire_width_mm,omitempty"`
+	TireType                string    `json:"tire_type"`
 	Groupset                string    `json:"groupset"`
 	BrakeType               string    `json:"brake_type"`
 	IsElectric              bool      `json:"is_electric"`

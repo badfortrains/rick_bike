@@ -54,7 +54,11 @@ func TestBuildPromptAndParseJSON(t *testing.T) {
 		"rider_height_min_inches": 68,
 		"rider_height_max_inches": 71,
 		"frame_material": "aluminum",
+		"suspension_type": "rigid",
 		"wheel_size": "700c",
+		"tire_width_raw": "40mm",
+		"tire_width_mm": 40,
+		"tire_type": "gravel",
 		"groupset": "Shimano GRX 810",
 		"brake_type": "hydraulic_disc",
 		"is_electric": false,
@@ -71,7 +75,7 @@ func TestBuildPromptAndParseJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEnrichmentJSON failed: %v", err)
 	}
-	if e.ListingID != 42 || e.Brand != "Trek" || e.BikeType != "gravel" {
+	if e.ListingID != 42 || e.Brand != "Trek" || e.BikeType != "gravel" || e.SuspensionType != "rigid" || e.TireType != "gravel" || e.TireWidthMM == nil || *e.TireWidthMM != 40 {
 		t.Errorf("unexpected enrichment: %+v", e)
 	}
 	if e.DealScore == nil || *e.DealScore != 9 {
