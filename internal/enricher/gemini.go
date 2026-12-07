@@ -182,8 +182,56 @@ func (g *GeminiEnricher) Enrich(ctx context.Context, listing models.Listing) (*m
 		return nil, fmt.Errorf("gemini returned empty response")
 	}
 
-	g.log.Debug("gemini enriched listing", "listing_id", listing.ID, "images_sent", len(imageParts))
-	return ParseEnrichmentJSON(rawJSON, listing.ID, g.model)
+	e, err := ParseEnrichmentJSON(rawJSON, listing.ID, g.model)
+	if err != nil {
+		return nil, err
+	}
+	e.ImagesSent = len(imageParts)
+	if u := resp.UsageMetadata; u != nil {
+		e.PromptTokens = int(u.PromptTokenCount)
+		e.CachedTokens = int(u.CachedContentTokenCount)
+		e.ThoughtsTokens = int(u.ThoughtsTokenCount)
+		e.OutputTokens = int(u.CandidatesTokenCount)
+		e.EstimatedCostUSD = EstimateCostUSD(g.model, e.PromptTokens, e.CachedTokens, e.ThoughtsTokens, e.OutputTokens)
+	}
+
+	g.log.Debug("gemini enriched listing",
+		"listing_id", listing.ID,
+		"images_sent", e.ImagesSent,
+		"prompt_tokens", e.PromptTokens,
+		"thoughts_tokens", e.ThoughtsTokens,
+		"output_tokens", e.OutputTokens,
+		"est_cost_usd", fmt.Sprintf("%.5f", e.EstimatedCostUSD),
+	)
+	return e, nil
+}
+
+// EstimateCostUSD calculates an approximate USD cost from token counts using
+// published per-1M-token rates for common Gemini models.
+func EstimateCostUSD(model string, promptTokens, cachedTokens, thoughtsTokens, outputTokens int) float64 {
+	var inPerM, cachedPerM, outPerM float64
+	m := strings.ToLower(strings.TrimSpace(model))
+	switch {
+	case strings.Contains(m, "gemini-4-hydrogen"):
+		inPerM, cachedPerM, outPerM = 1.50, 0.075, 7.50
+	case strings.Contains(m, "gemini-4-neon"):
+		inPerM, cachedPerM, outPerM = 2.50, 0.125, 12.50
+	case strings.Contains(m, "gemini-3") && strings.Contains(m, "flash"):
+		inPerM, cachedPerM, outPerM = 0.50, 0.05, 3.00
+	case strings.Contains(m, "gemini-2.5-flash"):
+		inPerM, cachedPerM, outPerM = 0.30, 0.03, 2.50
+	default:
+		return 0
+	}
+
+	uncachedPrompt := promptTokens - cachedTokens
+	if uncachedPrompt < 0 {
+		uncachedPrompt = 0
+	}
+	totalOut := outputTokens + thoughtsTokens
+	return (float64(uncachedPrompt)*inPerM +
+		float64(cachedTokens)*cachedPerM +
+		float64(totalOut)*outPerM) / 1_000_000.0
 }
 
 func (g *GeminiEnricher) fetchImageParts(ctx context.Context, urls []string) []*genai.Part {

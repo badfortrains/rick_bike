@@ -56,5 +56,11 @@ type Enrichment struct {
 	Summary                 string    `json:"summary"`
 	RedFlags                []string  `json:"red_flags"`
 	RawJSON                 string    `json:"-"`
+	ImagesSent              int       `json:"-"`
+	PromptTokens            int       `json:"-"`
+	CachedTokens            int       `json:"-"`
+	ThoughtsTokens          int       `json:"-"`
+	OutputTokens            int       `json:"-"`
+	EstimatedCostUSD        float64   `json:"-"`
 }
 

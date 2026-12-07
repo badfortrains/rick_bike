@@ -19,13 +19,32 @@ type Store struct {
 	db *sql.DB
 }
 
+// ModelUsage aggregates token usage and estimated spend for one Gemini model.
+type ModelUsage struct {
+	Model            string
+	Listings         int
+	TrackedListings  int
+	ImagesSent       int
+	PromptTokens     int
+	CachedTokens     int
+	ThoughtsTokens   int
+	OutputTokens     int
+	EstimatedCostUSD float64
+}
+
 // Stats summarizes database contents.
 type Stats struct {
-	TotalListings    int
-	EnrichedListings int
-	PendingEnrich    int
-	CompleteBikes    int
-	BySource         map[string]int
+	TotalListings         int
+	EnrichedListings      int
+	PendingEnrich         int
+	CompleteBikes         int
+	BySource              map[string]int
+	UsageByModel          []ModelUsage
+	TotalPromptTokens     int
+	TotalCachedTokens     int
+	TotalThoughtsTokens   int
+	TotalOutputTokens     int
+	TotalEstimatedCostUSD float64
 }
 
 // RecentRow is a joined summary of a listing and its enrichment (if any).
@@ -136,15 +155,66 @@ CREATE TABLE IF NOT EXISTS listing_enrichments (
 	deal_notes                 TEXT NOT NULL DEFAULT '',
 	summary                    TEXT NOT NULL DEFAULT '',
 	red_flags_json             TEXT NOT NULL DEFAULT '[]',
-	raw_json                   TEXT NOT NULL DEFAULT '{}'
+	raw_json                   TEXT NOT NULL DEFAULT '{}',
+	images_sent                INTEGER NOT NULL DEFAULT 0,
+	prompt_tokens              INTEGER NOT NULL DEFAULT 0,
+	cached_tokens              INTEGER NOT NULL DEFAULT 0,
+	thoughts_tokens            INTEGER NOT NULL DEFAULT 0,
+	output_tokens              INTEGER NOT NULL DEFAULT 0,
+	estimated_cost_usd         REAL NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_enrichments_bike_type ON listing_enrichments(bike_type);
 CREATE INDEX IF NOT EXISTS idx_enrichments_brand ON listing_enrichments(brand);
 CREATE INDEX IF NOT EXISTS idx_enrichments_deal_score ON listing_enrichments(deal_score DESC);
 `
-	_, err := s.db.Exec(schema)
-	return err
+	if _, err := s.db.Exec(schema); err != nil {
+		return err
+	}
+
+	// Idempotent column migrations for databases created before usage tracking.
+	return s.ensureColumns("listing_enrichments", map[string]string{
+		"images_sent":        "INTEGER NOT NULL DEFAULT 0",
+		"prompt_tokens":      "INTEGER NOT NULL DEFAULT 0",
+		"cached_tokens":      "INTEGER NOT NULL DEFAULT 0",
+		"thoughts_tokens":    "INTEGER NOT NULL DEFAULT 0",
+		"output_tokens":      "INTEGER NOT NULL DEFAULT 0",
+		"estimated_cost_usd": "REAL NOT NULL DEFAULT 0",
+	})
+}
+
+func (s *Store) ensureColumns(table string, cols map[string]string) error {
+	rows, err := s.db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	existing := make(map[string]bool)
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		existing[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for name, colDef := range cols {
+		if existing[name] {
+			continue
+		}
+		stmt := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, name, colDef)
+		if _, err := s.db.Exec(stmt); err != nil {
+			return fmt.Errorf("add column %s.%s: %w", table, name, err)
+		}
+	}
+	return nil
 }
 
 // HasListing reports whether a listing with (source, externalID) already exists.
@@ -307,8 +377,9 @@ INSERT INTO listing_enrichments (
 	frame_size_raw, frame_size_cm, rider_height_min_inches, rider_height_max_inches,
 	frame_material, wheel_size, groupset, brake_type, is_electric,
 	condition_assessment, is_complete_bike, estimated_retail_value_usd,
-	deal_score, deal_notes, summary, red_flags_json, raw_json
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	deal_score, deal_notes, summary, red_flags_json, raw_json,
+	images_sent, prompt_tokens, cached_tokens, thoughts_tokens, output_tokens, estimated_cost_usd
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(listing_id) DO UPDATE SET
 	model_used                 = excluded.model_used,
 	enriched_at                = excluded.enriched_at,
@@ -332,7 +403,13 @@ ON CONFLICT(listing_id) DO UPDATE SET
 	deal_notes                 = excluded.deal_notes,
 	summary                    = excluded.summary,
 	red_flags_json             = excluded.red_flags_json,
-	raw_json                   = excluded.raw_json`
+	raw_json                   = excluded.raw_json,
+	images_sent                = excluded.images_sent,
+	prompt_tokens              = excluded.prompt_tokens,
+	cached_tokens              = excluded.cached_tokens,
+	thoughts_tokens            = excluded.thoughts_tokens,
+	output_tokens              = excluded.output_tokens,
+	estimated_cost_usd         = excluded.estimated_cost_usd`
 
 	_, err = s.db.ExecContext(
 		ctx, q,
@@ -360,6 +437,12 @@ ON CONFLICT(listing_id) DO UPDATE SET
 		e.Summary,
 		string(redFlagsJSON),
 		e.RawJSON,
+		e.ImagesSent,
+		e.PromptTokens,
+		e.CachedTokens,
+		e.ThoughtsTokens,
+		e.OutputTokens,
+		e.EstimatedCostUSD,
 	)
 	if err != nil {
 		return fmt.Errorf("save enrichment for listing %d: %w", e.ListingID, err)
@@ -395,7 +478,45 @@ func (s *Store) GetStats(ctx context.Context) (*Stats, error) {
 		}
 		st.BySource[src] = cnt
 	}
-	return st, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	usageRows, err := s.db.QueryContext(ctx, `
+SELECT model_used,
+       COUNT(*),
+       SUM(CASE WHEN prompt_tokens > 0 THEN 1 ELSE 0 END),
+       COALESCE(SUM(images_sent), 0),
+       COALESCE(SUM(prompt_tokens), 0),
+       COALESCE(SUM(cached_tokens), 0),
+       COALESCE(SUM(thoughts_tokens), 0),
+       COALESCE(SUM(output_tokens), 0),
+       COALESCE(SUM(estimated_cost_usd), 0)
+FROM listing_enrichments
+GROUP BY model_used
+ORDER BY COUNT(*) DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer usageRows.Close()
+
+	for usageRows.Next() {
+		var u ModelUsage
+		if err := usageRows.Scan(
+			&u.Model, &u.Listings, &u.TrackedListings, &u.ImagesSent,
+			&u.PromptTokens, &u.CachedTokens, &u.ThoughtsTokens, &u.OutputTokens,
+			&u.EstimatedCostUSD,
+		); err != nil {
+			return nil, err
+		}
+		st.UsageByModel = append(st.UsageByModel, u)
+		st.TotalPromptTokens += u.PromptTokens
+		st.TotalCachedTokens += u.CachedTokens
+		st.TotalThoughtsTokens += u.ThoughtsTokens
+		st.TotalOutputTokens += u.OutputTokens
+		st.TotalEstimatedCostUSD += u.EstimatedCostUSD
+	}
+	return st, usageRows.Err()
 }
 
 // ListRecent returns the most recently scraped listings joined with enrichment fields.

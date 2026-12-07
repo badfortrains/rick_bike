@@ -89,6 +89,12 @@ func TestStoreLifecycle(t *testing.T) {
 		Summary:                 "56cm steel Surly Cross-Check with Shimano 105.",
 		RedFlags:                []string{},
 		RawJSON:                 `{"brand":"Surly"}`,
+		ImagesSent:              3,
+		PromptTokens:            1500,
+		CachedTokens:            200,
+		ThoughtsTokens:          300,
+		OutputTokens:            250,
+		EstimatedCostUSD:        0.0061,
 	}
 
 	if err := store.SaveEnrichment(ctx, enr); err != nil {
@@ -109,6 +115,12 @@ func TestStoreLifecycle(t *testing.T) {
 	}
 	if stats.TotalListings != 1 || stats.EnrichedListings != 1 || stats.CompleteBikes != 1 {
 		t.Fatalf("unexpected stats: %+v", stats)
+	}
+	if stats.TotalPromptTokens != 1500 || stats.TotalCachedTokens != 200 || stats.TotalThoughtsTokens != 300 || stats.TotalOutputTokens != 250 {
+		t.Fatalf("unexpected token stats: %+v", stats)
+	}
+	if len(stats.UsageByModel) != 1 || stats.UsageByModel[0].ImagesSent != 3 || stats.UsageByModel[0].TrackedListings != 1 {
+		t.Fatalf("unexpected usage by model: %+v", stats.UsageByModel)
 	}
 
 	recent, err := store.ListRecent(ctx, 5)

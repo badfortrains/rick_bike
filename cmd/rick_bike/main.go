@@ -191,6 +191,18 @@ func runStatsCmd(ctx context.Context, args []string) error {
 		fmt.Printf("  source=%-20s %d\n", src, cnt)
 	}
 
+	if len(st.UsageByModel) > 0 {
+		fmt.Printf("\nLLM usage & estimated cost:\n")
+		for _, u := range st.UsageByModel {
+			fmt.Printf("  %-24s %d enriched (%d with usage) | imgs=%d | in=%d (cached=%d) | thoughts=%d | out=%d | est=$%.4f\n",
+				u.Model, u.Listings, u.TrackedListings, u.ImagesSent,
+				u.PromptTokens, u.CachedTokens, u.ThoughtsTokens, u.OutputTokens, u.EstimatedCostUSD)
+		}
+		fmt.Printf("  %-24s in=%d (cached=%d) | thoughts=%d | out=%d | est=$%.4f\n",
+			"TOTAL (tracked)", st.TotalPromptTokens, st.TotalCachedTokens,
+			st.TotalThoughtsTokens, st.TotalOutputTokens, st.TotalEstimatedCostUSD)
+	}
+
 	if recent > 0 {
 		rows, err := store.ListRecent(ctx, recent)
 		if err != nil {
@@ -279,6 +291,8 @@ func doEnrich(ctx context.Context, cfg config.Config, store *db.Store, logger *s
 	logger.Info("starting enrichment", "count", len(listings), "model", cfg.GeminiModel, "max_images", cfg.EnrichMaxImages)
 	enrichedCount := 0
 	errCount := 0
+	var runPromptTokens, runThoughtsTokens, runOutputTokens int
+	var runCostUSD float64
 
 	for i, l := range listings {
 		if i > 0 && cfg.EnrichDelay > 0 {
@@ -301,16 +315,32 @@ func doEnrich(ctx context.Context, cfg config.Config, store *db.Store, logger *s
 			continue
 		}
 		enrichedCount++
+		runPromptTokens += e.PromptTokens
+		runThoughtsTokens += e.ThoughtsTokens
+		runOutputTokens += e.OutputTokens
+		runCostUSD += e.EstimatedCostUSD
 		logger.Info("enriched listing",
 			"id", l.ID,
 			"brand", e.Brand,
 			"model", e.Model,
 			"type", e.BikeType,
 			"complete_bike", e.IsCompleteBike,
+			"images", e.ImagesSent,
+			"in_tok", e.PromptTokens,
+			"think_tok", e.ThoughtsTokens,
+			"out_tok", e.OutputTokens,
+			"est_usd", fmt.Sprintf("$%.5f", e.EstimatedCostUSD),
 		)
 	}
 
-	logger.Info("enrichment complete", "enriched", enrichedCount, "errors", errCount)
+	logger.Info("enrichment complete",
+		"enriched", enrichedCount,
+		"errors", errCount,
+		"in_tok", runPromptTokens,
+		"think_tok", runThoughtsTokens,
+		"out_tok", runOutputTokens,
+		"est_usd", fmt.Sprintf("$%.4f", runCostUSD),
+	)
 	return nil
 }
 

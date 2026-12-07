@@ -3,6 +3,7 @@ package enricher
 import (
 	"context"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -176,5 +177,18 @@ func TestParseThinkingLevel(t *testing.T) {
 	}
 	if _, err := parseThinkingLevel("bogus"); err == nil {
 		t.Errorf("expected error for invalid thinking level")
+	}
+}
+
+func TestEstimateCostUSD(t *testing.T) {
+	// gemini-4-hydrogen: $1.50/M uncached in, $0.075/M cached in, $7.50/M out+thoughts
+	// 2000 prompt (500 cached -> 1500 uncached), 300 thoughts, 200 output
+	got := EstimateCostUSD("gemini-4-hydrogen", 2000, 500, 300, 200)
+	want := (1500*1.50 + 500*0.075 + 500*7.50) / 1_000_000.0
+	if math.Abs(got-want) > 1e-9 {
+		t.Errorf("EstimateCostUSD = %.9f, want %.9f", got, want)
+	}
+	if unknown := EstimateCostUSD("unknown-model", 1000, 0, 100, 100); unknown != 0 {
+		t.Errorf("expected 0 for unknown model, got %f", unknown)
 	}
 }
